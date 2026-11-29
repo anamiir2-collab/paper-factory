@@ -20,7 +20,26 @@ const Storage = {
     auditLogs: 'auditLogs',
     notifications: 'notifications',
     settings: 'settings',
-    session: 'session'
+    session: 'session',
+    /* ===== v2 ERP ===== */
+    machines: 'machines',
+    batches: 'batches',
+    materials: 'materials',
+    materialMoves: 'materialMoves',
+    customers: 'customers',
+    suppliers: 'suppliers',
+    purchases: 'purchases',
+    purchaseReturns: 'purchaseReturns',
+    invoices: 'invoices',
+    returns: 'returns',
+    quotations: 'quotations',
+    salesOrders: 'salesOrders',
+    treasuries: 'treasuries',
+    vouchers: 'vouchers',
+    expenses: 'expenses',
+    accounts: 'accounts',
+    journal: 'journal',
+    counters: 'counters'
   },
 
   /* قراءة مفتاح */

@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" type="image/svg+xml" href="assets/logo.png">
   <link rel="apple-touch-icon" href="assets/logo.png">
-  <title>نظام إدارة مصنع ورق</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1b4332">
+  <title>نظام إدارة مصنع ورق - ERP</title>
 
   <!-- Google Fonts: Cairo -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,8 +24,8 @@
     <div class="login-card">
       <div class="login-logo">
         <img src="assets/logo.png" class="logo-img" alt="شعار مصنع الورق">
-        <h1>نظام إدارة مصنع ورق </h1>
-        <p>Agrimasters Factory Management System</p>
+        <h1>نظام إدارة مصنع ورق ERP</h1>
+        <p>Paper Factory ERP System v2.0</p>
       </div>
       <form id="loginForm" class="login-form">
         <div class="form-group">
@@ -44,7 +46,7 @@
         <div id="loginError" class="login-error"></div>
       </form>
       <div class="login-hint">
-        <p>بيانات تجريبية:</p>
+        <p>بيانات الدخول الافتراضية (غيّرها بعد أول دخول):</p>
         <ul>
           <li>المدير: <code>admin</code> / <code>admin123</code></li>
           <li>الجودة: <code>quality</code> / <code>quality123</code></li>
@@ -63,22 +65,45 @@
       <div class="sidebar-header">
         <img src="assets/logo32.png" class="logo-img small" alt="شعار مصنع الورق">
         <div>
-          <h2>مصنع ورق الكرتون </h2>
-          <span class="version">v1.0</span>
+          <h2>مصنع ورق ERP</h2>
+          <span class="version">v2.0</span>
         </div>
       </div>
 
       <nav class="sidebar-nav">
+        <div class="nav-group-title">عام</div>
         <ul>
           <li data-route="dashboard" data-roles="all"><span class="nav-icon">⌂</span> الرئيسية</li>
-          <li data-route="production" data-roles="admin,production"><span class="nav-icon">⚙</span> الإنتاج</li>
-          <li data-route="quality" data-roles="admin,quality"><span class="nav-icon">✓</span> الجودة</li>
-          <li data-route="cutting" data-roles="admin,production,quality"><span class="nav-icon">✂</span> المقص</li>
-          <li data-route="inventory" data-roles="admin,inventory,quality"><span class="nav-icon">▦</span> المخزن</li>
-          <li data-route="sales" data-roles="admin,sales"><span class="nav-icon">$</span> المبيعات</li>
-          <li data-route="companies" data-roles="admin,sales"><span class="nav-icon">▣</span> الشركات</li>
-          <li data-route="reports" data-roles="all"><span class="nav-icon">▤</span> التقارير</li>
+          <li data-route="trace" data-roles="all"><span class="nav-icon">⟳</span> تتبع دورة البكرة</li>
           <li data-route="search" data-roles="all"><span class="nav-icon">⌕</span> البحث</li>
+        </ul>
+        <div class="nav-group-title">المواد والتحضير</div>
+        <ul>
+          <li data-route="dash" data-roles="admin,dash_officer,preparation_officer"><span class="nav-icon">▤</span> الدشت</li>
+          <li data-route="materials" data-roles="admin,materials_officer,preparation_officer,accountant"><span class="nav-icon">▦</span> الكرتون والخامات</li>
+          <li data-route="preparation" data-roles="admin,preparation_officer,production_officer,dash_officer"><span class="nav-icon">⚗</span> التحضيرات</li>
+        </ul>
+        <div class="nav-group-title">الإنتاج والجودة</div>
+        <ul>
+          <li data-route="production" data-roles="admin,production_officer,quality_manager,preparation_officer"><span class="nav-icon">⚙</span> الإنتاج</li>
+          <li data-route="quality" data-roles="admin,quality_manager"><span class="nav-icon">✓</span> الجودة</li>
+          <li data-route="cutting" data-roles="admin,cutting_officer,quality_manager,production_officer"><span class="nav-icon">✂</span> المقص</li>
+          <li data-route="inventory" data-roles="admin,storekeeper,quality_manager,accountant"><span class="nav-icon">▦</span> المخزن</li>
+        </ul>
+        <div class="nav-group-title">المبيعات والتسليم</div>
+        <ul>
+          <li data-route="customers" data-roles="admin,sales_officer,accountant"><span class="nav-icon">▣</span> العملاء</li>
+          <li data-route="sales" data-roles="admin,sales_officer"><span class="nav-icon">$</span> المبيعات</li>
+          <li data-route="loading" data-roles="admin,loading_officer,sales_officer"><span class="nav-icon">⇨</span> التحميل والتسليم</li>
+          <li data-route="companies" data-roles="admin,sales_officer"><span class="nav-icon">◈</span> الشركات</li>
+        </ul>
+        <div class="nav-group-title">الحسابات</div>
+        <ul>
+          <li data-route="finance" data-roles="admin,accountant"><span class="nav-icon">Σ</span> الحسابات والمالية</li>
+        </ul>
+        <div class="nav-group-title">النظام</div>
+        <ul>
+          <li data-route="reports" data-roles="all"><span class="nav-icon">▤</span> التقارير</li>
           <li data-route="notifications" data-roles="all"><span class="nav-icon">!</span> التنبيهات <span id="notifBadge" class="badge-count hidden">0</span></li>
           <li data-route="users" data-roles="admin"><span class="nav-icon">☺</span> المستخدمون</li>
           <li data-route="settings" data-roles="admin"><span class="nav-icon">⚙</span> إدارة النظام</li>
@@ -117,8 +142,8 @@
     <nav class="bottom-nav" id="bottomNav">
       <button data-route="dashboard"><span class="bn-icon">⌂</span><span>الرئيسية</span></button>
       <button data-route="production"><span class="bn-icon">⚙</span><span>الإنتاج</span></button>
-      <button data-route="quality"><span class="bn-icon">✓</span><span>الجودة</span></button>
       <button data-route="inventory"><span class="bn-icon">▦</span><span>المخزن</span></button>
+      <button data-route="sales"><span class="bn-icon">$</span><span>المبيعات</span></button>
       <button data-route="more"><span class="bn-icon">⋮</span><span>المزيد</span></button>
     </nav>
   </div>
@@ -145,9 +170,15 @@
       <button id="moreDrawerClose">✕</button>
     </div>
     <ul class="more-drawer-list">
+      <li data-route="dash">▤ الدشت</li>
+      <li data-route="materials">▦ الكرتون والخامات</li>
+      <li data-route="preparation">⚗ التحضيرات</li>
       <li data-route="cutting">✂ المقص</li>
-      <li data-route="sales">$ المبيعات</li>
-      <li data-route="companies">▣ الشركات</li>
+      <li data-route="trace">⟳ تتبع دورة البكرة</li>
+      <li data-route="customers">▣ العملاء</li>
+      <li data-route="loading">⇨ التحميل والتسليم</li>
+      <li data-route="finance">Σ الحسابات والمالية</li>
+      <li data-route="companies">◈ الشركات</li>
       <li data-route="reports">▤ التقارير</li>
       <li data-route="search">⌕ البحث</li>
       <li data-route="notifications">! التنبيهات</li>
@@ -162,17 +193,35 @@
   <script src="js/storage.js"></script>
   <script src="js/audit.js"></script>
   <script src="js/notifications.js"></script>
+  <script src="js/db.js"></script>
   <script src="js/auth.js"></script>
+  <script src="js/print.js"></script>
+  <script src="js/materials.js"></script>
+  <script src="js/preparation.js"></script>
   <script src="js/production.js"></script>
   <script src="js/quality.js"></script>
   <script src="js/cutting.js"></script>
   <script src="js/inventory.js"></script>
   <script src="js/inventory-summary.js"></script>
+  <script src="js/customers.js"></script>
   <script src="js/companies.js"></script>
   <script src="js/sales.js"></script>
+  <script src="js/loading.js"></script>
+  <script src="js/finance.js"></script>
+  <script src="js/trace.js"></script>
   <script src="js/reports.js"></script>
   <script src="js/users.js"></script>
   <script src="js/dashboard.js"></script>
   <script src="js/app.js"></script>
+  <script>
+    /* تسجيل Service Worker للعمل بدون إنترنت (PWA) */
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(err => {
+          console.info('SW registration skipped:', err.message);
+        });
+      });
+    }
+  </script>
 </body>
 </html>

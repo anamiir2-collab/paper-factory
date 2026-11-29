@@ -1,0 +1,31 @@
+{
+  "name": "نظام إدارة مصنع الورق - ERP",
+  "short_name": "مصنع الورق",
+  "description": "نظام ERP متكامل لإدارة مصنع الورق: المواد والتحضيرات والإنتاج والجودة والمقص والمخازن والمبيعات والحسابات",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f5f7f2",
+  "theme_color": "#1b4332",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    {
+      "src": "assets/logo32.png",
+      "sizes": "32x32",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

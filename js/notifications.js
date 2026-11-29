@@ -91,6 +91,63 @@ const Notifications = {
           null, 'quality');
       }
     }
+    /* بكر تنتظر الجودة النهائية بعد المقص */
+    const pendingFinal = Storage.list('coils').filter(c =>
+      !c.archived && ['pending', 'recheck'].includes(c.finalQuality));
+    if (pendingFinal.length > 0) {
+      const exists = Storage.list('notifications').find(n =>
+        n.title === 'بكر تنتظر الجودة النهائية' && !n.read
+      );
+      if (!exists) {
+        this.add('warning', 'بكر تنتظر الجودة النهائية',
+          `يوجد ${pendingFinal.length} بكرة من المقص تنتظر الفحص النهائي قبل دخول المخزن`,
+          null, 'quality');
+      }
+    }
+    /* فواتير بيع غير مسددة */
+    const unpaid = Storage.list('invoices').filter(i =>
+      i.status === 'approved' && Utils.toNum(i.total) - Utils.toNum(i.paid || 0) > 0);
+    if (unpaid.length > 0) {
+      const exists = Storage.list('notifications').find(n =>
+        n.title === 'فواتير بيع غير مسددة' && !n.read
+      );
+      if (!exists) {
+        this.add('warning', 'فواتير بيع غير مسددة',
+          `يوجد ${unpaid.length} فاتورة غير مسددة بمتبقٍ ${Utils.money(unpaid.reduce((s, i) => s + Utils.toNum(i.total) - Utils.toNum(i.paid || 0), 0))}`,
+          null, 'finance');
+      }
+    }
+    /* مستحقات الموردين */
+    const supplierDue = Storage.list('suppliers').reduce((s, sup) => s + DB.supplierBalance(sup.id), 0);
+    if (supplierDue > 0) {
+      const exists = Storage.list('notifications').find(n =>
+        n.title === 'مستحقات الموردين' && !n.read
+      );
+      if (!exists) {
+        this.add('warning', 'مستحقات الموردين',
+          `إجمالي المستحق للموردين ${Utils.money(supplierDue)} ${Utils.esc(Storage.obj('settings').currency || 'ج.م')}`,
+          null, 'finance');
+      }
+    }
+  },
+
+  /* فحص مخزون المواد المنخفض (دشت / كرتون / خامات) */
+  checkMaterialStock() {
+    const mats = Storage.list('materials').filter(m => !m.archived && Utils.toNum(m.minQty) > 0);
+    mats.forEach(m => {
+      const bal = DB.materialBalance(m.id);
+      if (bal.balance <= Utils.toNum(m.minQty)) {
+        const key = 'mat_' + m.id;
+        const exists = Storage.list('notifications').find(n =>
+          n.relatedId === key && !n.read
+        );
+        if (!exists) {
+          this.add('warning', 'مخزون مادة منخفض',
+            `${m.name}: الرصيد ${Utils.formatNum(bal.balance)} ${m.unit} وصل الحد الأدنى (${Utils.formatNum(m.minQty)})`,
+            key, 'materials');
+        }
+      }
+    });
   },
 
   /* أيقونة النوع */

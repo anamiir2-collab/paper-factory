@@ -166,15 +166,19 @@ const Users = {
     const types = settings.defaultPaperTypes || [];
 
     container.innerHTML = `
-      <div class="tabs">
+      <div class="tabs tabs-scroll">
         <button class="tab-btn active" data-stab="general">عام</button>
         <button class="tab-btn" data-stab="defaults">القيم الافتراضية</button>
+        <button class="tab-btn" data-stab="costing">التكاليف والضريبة</button>
+        <button class="tab-btn" data-stab="machines">الماكينات</button>
         <button class="tab-btn" data-stab="backup">النسخ الاحتياطي</button>
         <button class="tab-btn" data-stab="audit">سجل العمليات</button>
       </div>
 
       <div class="tab-panel active" id="stab-general"></div>
       <div class="tab-panel" id="stab-defaults"></div>
+      <div class="tab-panel" id="stab-costing"></div>
+      <div class="tab-panel" id="stab-machines"></div>
       <div class="tab-panel" id="stab-backup"></div>
       <div class="tab-panel" id="stab-audit"></div>
     `;
@@ -187,6 +191,84 @@ const Users = {
         document.getElementById(`stab-${btn.dataset.stab}`).classList.add('active');
       });
     });
+
+    /* Costing + tax + fiscal lock */
+    document.getElementById('stab-costing').innerHTML = `
+      <div class="card">
+        <div class="card-header"><h3>Σ معدلات التكاليف والضريبة والإقفال</h3></div>
+        <div class="card-body">
+          <form id="costingForm">
+            <div class="form-grid">
+              <div class="form-group">
+                <label>نسبة ضريبة القيمة المضافة %</label>
+                <input type="number" name="vatRate" step="0.01" min="0" class="form-control" value="${settings.vatRate ?? 14}">
+                <div class="form-hint">تُطبق على الفواتير الضريبية</div>
+              </div>
+              <div class="form-group">
+                <label>أجور العمالة (${settings.currency || 'ج.م'}/طن)</label>
+                <input type="number" name="laborRatePerTon" step="0.01" min="0" class="form-control" value="${settings.laborRatePerTon || 0}">
+                <div class="form-hint">تُضاف لتكلفة التشغيلة على أساس الوزن المنتج</div>
+              </div>
+              <div class="form-group">
+                <label>كهرباء ومياه (${settings.currency || 'ج.م'}/طن)</label>
+                <input type="number" name="electricityRatePerTon" step="0.01" min="0" class="form-control" value="${settings.electricityRatePerTon || 0}">
+              </div>
+              <div class="form-group">
+                <label>تكاليف غير مباشرة (${settings.currency || 'ج.م'}/طن)</label>
+                <input type="number" name="overheadRatePerTon" step="0.01" min="0" class="form-control" value="${settings.overheadRatePerTon || 0}">
+                <div class="form-hint">طريقة التوزيع: على أساس الوزن المنتج لكل تشغيلة</div>
+              </div>
+              <div class="form-group">
+                <label>تكلفة المقص (${settings.currency || 'ج.م'}/طن بكر)</label>
+                <input type="number" name="cuttingCostPerTon" step="0.01" min="0" class="form-control" value="${settings.cuttingCostPerTon || 0}">
+                <div class="form-hint">تُضاف لتكلفة كل بكرة حسب وزنها</div>
+              </div>
+              <div class="form-group">
+                <label>إقفال الفترة المالية حتى تاريخ</label>
+                <input type="date" name="fiscalLockDate" class="form-control" value="${Utils.esc(settings.fiscalLockDate || '')}">
+                <div class="form-hint">لا يُسمح بأي حركة مالية بتاريخ قبل أو يساوي هذا التاريخ. اتركه فارغاً لعدم الإقفال</div>
+              </div>
+              <div class="form-group">
+                <label>الفحص النهائي إلزامي بعد المقص</label>
+                <select name="requireFinalQuality" class="form-control">
+                  <option value="true" ${settings.requireFinalQuality !== false ? 'selected' : ''}>نعم - البكر لا تدخل المخزن إلا بعد الفحص</option>
+                  <option value="false" ${settings.requireFinalQuality === false ? 'selected' : ''}>لا - تدخل المخزن مباشرة</option>
+                </select>
+              </div>
+            </div>
+            <button type="button" class="btn btn-primary mt-3" onclick="Users.saveCosting()">حفظ إعدادات التكاليف</button>
+          </form>
+        </div>
+      </div>
+    `;
+
+    /* Machines */
+    const machines = Storage.list('machines');
+    document.getElementById('stab-machines').innerHTML = `
+      <div class="card">
+        <div class="card-header">
+          <h3>⚙ الماكينات وخطوط الإنتاج (${machines.length})</h3>
+          <button class="btn btn-primary" onclick="Users.openMachineForm()">+ ماكينة جديدة</button>
+        </div>
+        <div class="card-body" style="padding:0">
+          ${machines.length === 0 ? '<div class="empty-state"><p>لا توجد ماكينات</p></div>' : `
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>الكود</th><th>الاسم</th><th>رولات أنتجتها</th><th>الحالة</th><th></th></tr></thead>
+              <tbody>
+                ${machines.map(m => `<tr>
+                  <td class="fw-600">${Utils.esc(m.code)}</td>
+                  <td>${Utils.esc(m.name)}</td>
+                  <td>${Storage.list('rolls').filter(r => r.machineId === m.id).length}</td>
+                  <td><span class="badge ${m.active ? 'badge-green' : 'badge-gray'}">${m.active ? 'نشطة' : 'متوقفة'}</span></td>
+                  <td><button class="btn btn-outline btn-sm" onclick="Users.toggleMachine('${m.id}')">${m.active ? '⏸ إيقاف' : '▶ تنشيط'}</button></td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`}
+        </div>
+      </div>
+    `;
 
     /* General */
     document.getElementById('stab-general').innerHTML = `
@@ -304,6 +386,70 @@ const Users = {
         </div>
       </div>
     `;
+  },
+
+  saveCosting() {
+    const fd = new FormData(document.getElementById('costingForm'));
+    const settings = Storage.obj('settings');
+    settings.vatRate = Utils.toNum(fd.get('vatRate'));
+    settings.laborRatePerTon = Utils.toNum(fd.get('laborRatePerTon'));
+    settings.electricityRatePerTon = Utils.toNum(fd.get('electricityRatePerTon'));
+    settings.overheadRatePerTon = Utils.toNum(fd.get('overheadRatePerTon'));
+    settings.cuttingCostPerTon = Utils.toNum(fd.get('cuttingCostPerTon'));
+    settings.fiscalLockDate = fd.get('fiscalLockDate') || '';
+    settings.requireFinalQuality = fd.get('requireFinalQuality') === 'true';
+    Storage.set('settings', settings);
+    Audit.log('update', 'setting', null, { notes: 'تحديث معدلات التكاليف والضريبة والإقفال' });
+    Toast.success('تم', 'تم حفظ إعدادات التكاليف');
+  },
+
+  openMachineForm() {
+    const body = `
+      <form id="machineForm">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>كود الماكينة <span class="req">*</span></label>
+            <input type="text" name="code" required class="form-control" placeholder="M3">
+          </div>
+          <div class="form-group">
+            <label>اسم الماكينة / الخط <span class="req">*</span></label>
+            <input type="text" name="name" required class="form-control" placeholder="الخط الثالث">
+          </div>
+        </div>
+      </form>
+    `;
+    const footer = `
+      <button class="btn btn-ghost" onclick="Modal.close()">إلغاء</button>
+      <button class="btn btn-primary" onclick="Users.saveMachine()">حفظ</button>
+    `;
+    Modal.open('ماكينة جديدة', body, footer, 'sm');
+  },
+
+  saveMachine() {
+    const fd = new FormData(document.getElementById('machineForm'));
+    const data = {
+      code: (fd.get('code') || '').trim(),
+      name: (fd.get('name') || '').trim(),
+      active: true
+    };
+    if (!data.code || !data.name) return Toast.error('بيانات ناقصة', 'الكود والاسم مطلوبان');
+    if (Storage.list('machines').some(m => m.code === data.code)) return Toast.error('كود مكرر', 'كود الماكينة موجود');
+    data.id = Utils.uid('mc');
+    data.createdAt = Utils.nowDateTime();
+    Storage.insert('machines', data);
+    Audit.log('create', 'setting', data.id, { notes: `إضافة ماكينة ${data.name}` });
+    Toast.success('تم', `تمت إضافة الماكينة ${data.name}`);
+    Modal.close();
+    Users.renderSettings(document.getElementById('pageContainer'));
+  },
+
+  toggleMachine(id) {
+    const m = Storage.find('machines', id);
+    if (!m) return;
+    Storage.update('machines', id, { active: !m.active });
+    Audit.log('update', 'setting', id, { notes: `${m.active ? 'إيقاف' : 'تنشيط'} الماكينة ${m.name}` });
+    Toast.success('تم', 'تم تحديث حالة الماكينة');
+    Users.renderSettings(document.getElementById('pageContainer'));
   },
 
   saveSettings() {

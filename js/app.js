@@ -9,6 +9,14 @@ const App = {
     /* تهيئة البيانات التجريبية عند أول تشغيل */
     Storage.initDemo();
 
+    /* ترحيل البيانات إلى مخطط v2 (نسخة احتياطية تلقائية قبل الترحيل) */
+    try {
+      DB.migrate();
+    } catch (e) {
+      console.error('Migration failed:', e);
+      Toast.error('ترحيل البيانات', 'حدث خطأ أثناء الترحيل: ' + e.message);
+    }
+
     /* ربط شاشة الدخول */
     this._bindLogin();
 
@@ -74,6 +82,7 @@ const App = {
     this.updateNotifBadge();
     Notifications.checkLowStock();
     Notifications.checkReviews();
+    Notifications.checkMaterialStock();
 
     /* الساعة الحية */
     this._startClock();
@@ -188,12 +197,20 @@ const App = {
 
     const titles = {
       dashboard: 'الرئيسية',
+      dash: 'قسم الدشت',
+      materials: 'الكرتون والخامات',
+      preparation: 'التحضيرات والتشغيلات',
       production: 'قسم الإنتاج',
       quality: 'قسم الجودة',
       cutting: 'قسم المقص',
       inventory: 'المخزن',
+      trace: 'تتبع دورة البكرة',
+      customers: 'العملاء',
       sales: 'قسم المبيعات',
+      loading: 'التحميل والتسليم',
       companies: 'الشركات',
+      purchases: 'المشتريات',
+      finance: 'الحسابات والمالية',
       reports: 'التقارير',
       search: 'البحث',
       notifications: 'مركز التنبيهات',
@@ -208,12 +225,19 @@ const App = {
     try {
       switch (route) {
         case 'dashboard': Dashboard.render(container); break;
+        case 'dash': Materials.render(container, 'dash'); break;
+        case 'materials': Materials.render(container); break;
+        case 'preparation': Preparation.render(container); break;
         case 'production': Production.render(container); break;
         case 'quality': Quality.render(container); break;
         case 'cutting': Cutting.render(container); break;
         case 'inventory': Inventory.render(container); break;
+        case 'trace': Trace.render(container); break;
+        case 'customers': Customers.render(container); break;
         case 'sales': Sales.render(container); break;
+        case 'loading': Loading.render(container); break;
         case 'companies': Companies.render(container); break;
+        case 'finance': Finance.render(container); break;
         case 'reports': Reports.render(container); break;
         case 'search': this._renderSearch(container); break;
         case 'notifications': this._renderNotifications(container); break;

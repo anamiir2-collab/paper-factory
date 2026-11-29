@@ -30,6 +30,9 @@ const Reports = {
                 <option value="audit">سجل العمليات</option>
                 <option value="shift12">تقرير 12 ساعة (الوردية الحالية)</option>
                 <option value="shift24">تقرير 24 ساعة</option>
+                <option value="waste">تقرير الهالك والفروق</option>
+                <option value="batchcost">تقرير تكاليف التشغيلات وتكلفة الطن</option>
+                <option value="stockvalue">تقرير قيمة المخزون</option>
               </select>
             </div>
             <div class="form-group">
@@ -148,8 +151,144 @@ const Reports = {
       case 'audit': html = this._rAudit(range); break;
       case 'shift12':
       case 'shift24': html = this._rShift(range, type); break;
+      case 'waste': html = this._rWaste(range); break;
+      case 'batchcost': html = this._rBatchCost(); break;
+      case 'stockvalue': html = this._rStockValue(); break;
     }
     document.getElementById('reportOutput').innerHTML = html;
+  },
+
+  /* ============ تقرير الهالك والفروق ============ */
+  _rWaste(range) {
+    const cuts = Storage.list('cutRolls').filter(c =>
+      this._inRange(c.createdAt, new Date(range.startISO), new Date(range.endISO)));
+    const totalWaste = cuts.reduce((s, c) => s + Utils.toNum(c.waste), 0);
+    const totalRollWeight = cuts.reduce((s, c) => s + Utils.toNum(c.rollWeight), 0);
+    const wastePct = totalRollWeight > 0 ? (totalWaste / totalRollWeight * 100) : 0;
+    const matAdjust = Storage.list('materialMoves').filter(m =>
+      m.type === 'adjust' && this._inRange((m.date || '') + 'T12:00', new Date(range.startISO), new Date(range.endISO)));
+    const adjLoss = matAdjust.filter(m => m.qty < 0).reduce((s, m) => s + Math.abs(Utils.toNum(m.qty)), 0);
+    const adjGain = matAdjust.filter(m => m.qty > 0).reduce((s, m) => s + Utils.toNum(m.qty), 0);
+
+    let html = this._header('⊘ تقرير الهالك والفروق', range);
+    html += `
+      <div class="stats-grid mb-4">
+        <div class="stat-card is-orange"><div class="stat-icon">⊘</div><div class="stat-label">هالك المقص (كجم)</div><div class="stat-value">${Utils.formatNum(totalWaste, 1)}</div><div class="stat-foot">نسبة ${wastePct.toFixed(1)}%</div></div>
+        <div class="stat-card is-blue"><div class="stat-icon">⚖</div><div class="stat-label">إجمالي وزن الرولات المقصوصة</div><div class="stat-value">${Utils.formatNum(totalRollWeight, 1)}</div><div class="stat-foot">كجم</div></div>
+        <div class="stat-card is-red"><div class="stat-icon">↓</div><div class="stat-label">عجز جرد المواد</div><div class="stat-value">${Utils.formatNum(adjLoss, 1)}</div></div>
+        <div class="stat-card is-green"><div class="stat-icon">↑</div><div class="stat-label">زيادة جرد المواد</div><div class="stat-value">${Utils.formatNum(adjGain, 1)}</div></div>
+      </div>
+      <h4 class="mb-2">تفاصيل عمليات القص - الفروق والهالك</h4>
+      <div class="table-wrap mb-3">
+        <table class="data-table"><thead><tr><th>الرول</th><th>التاريخ</th><th>وزن الرول</th><th>مجموع البكر</th><th>الهالك</th><th>هالك %</th><th>الفرق</th></tr></thead><tbody>
+        ${cuts.length === 0 ? '<tr><td colspan="7">لا توجد عمليات قص في الفترة</td></tr>' :
+          cuts.map(c => `<tr><td class="fw-600">${Utils.esc(c.rollNumber)}</td><td>${Utils.formatDateAr(c.createdAt)}</td><td>${Utils.formatNum(c.rollWeight ?? '—')}</td><td>${Utils.formatNum(c.coilsWeight ?? '—')}</td><td>${Utils.formatNum(c.waste ?? 0)}</td><td>${c.wastePct ?? 0}%</td><td style="color:${(c.diff ?? 0) !== 0 ? 'var(--c-red)' : 'var(--c-green)'}">${Utils.formatNum(c.diff ?? 0)}</td></tr>`).join('')}
+        </tbody></table>
+      </div>
+      <h4 class="mb-2">تسويات الجرد (عجز/زيادة المواد)</h4>
+      <div class="table-wrap">
+        <table class="data-table"><thead><tr><th>الصنف</th><th>الكمية</th><th>السبب</th><th>القيمة</th><th>المسؤول</th><th>التاريخ</th></tr></thead><tbody>
+        ${matAdjust.length === 0 ? '<tr><td colspan="6">لا توجد تسويات في الفترة</td></tr>' :
+          matAdjust.map(m => `<tr><td>${Utils.esc(m.materialName)}</td><td style="color:${m.qty < 0 ? 'var(--c-red)' : 'var(--c-green)'}">${m.qty > 0 ? '+' : ''}${Utils.formatNum(m.qty)} ${Utils.esc(m.unit)}</td><td>${Utils.esc(m.adjustReason || '—')}</td><td>${Utils.money(m.totalValue)}</td><td>${Utils.esc(m.stocktakeBy || m.createdByName || '—')}</td><td>${Utils.formatDate(m.date)}</td></tr>`).join('')}
+        </tbody></table>
+      </div>
+    `;
+    html += this._footer();
+    return html;
+  },
+
+  /* ============ تقرير تكاليف التشغيلات وتكلفة الطن ============ */
+  _rBatchCost() {
+    const batches = Storage.list('batches').filter(b => !['draft', 'cancelled'].includes(b.status));
+    const cur = Storage.obj('settings').currency || 'ج.م';
+    const totalCost = batches.reduce((s, b) => s + (DB.batchCost(b.id)?.total || 0), 0);
+    const totalWeight = batches.reduce((s, b) => s + (DB.batchCost(b.id)?.producedWeight || 0), 0);
+
+    let html = this._header('Σ تكاليف التشغيلات وتكلفة الطن', { periodLabel: 'الكل', startLabel: '—', endLabel: '—' });
+    html += `
+      <div class="stats-grid mb-4">
+        <div class="stat-card is-blue"><div class="stat-icon">⚗</div><div class="stat-label">عدد التشغيلات</div><div class="stat-value">${batches.length}</div></div>
+        <div class="stat-card is-gold"><div class="stat-icon">Σ</div><div class="stat-label">إجمالي التكلفة</div><div class="stat-value">${Utils.money(totalCost, 0)}</div><div class="stat-foot">${cur}</div></div>
+        <div class="stat-card is-green"><div class="stat-icon">⚖</div><div class="stat-label">الوزن المنتج</div><div class="stat-value">${Utils.formatNum(totalWeight / 1000, 2)}</div><div class="stat-foot">طن</div></div>
+        <div class="stat-card is-blue"><div class="stat-icon">%</div><div class="stat-label">متوسط تكلفة الطن</div><div class="stat-value">${Utils.money(totalWeight > 0 ? totalCost / (totalWeight / 1000) : 0, 0)}</div><div class="stat-foot">${cur}</div></div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table"><thead><tr><th>التشغيلة</th><th>التاريخ</th><th>المنتج</th><th>مواد مخططة</th><th>مواد فعلية</th><th>إجمالي التكلفة</th><th>الوزن (كجم)</th><th>تكلفة الطن</th><th>تكلفة الكيلو</th><th>الانحراف عن المخطط</th></tr></thead><tbody>
+        ${batches.length === 0 ? '<tr><td colspan="10">لا توجد تشغيلات معتمدة</td></tr>' :
+          batches.map(b => {
+            const bc = DB.batchCost(b.id);
+            return `<tr>
+              <td class="fw-600">${Utils.esc(b.no)}</td><td>${Utils.formatDate(b.date)}</td>
+              <td>${Utils.esc(b.productType || '')} ${Utils.esc(b.targetGram || '')}</td>
+              <td>${Utils.money(bc ? bc.matPlanned : 0, 0)}</td>
+              <td>${Utils.money(bc ? bc.matActual : 0, 0)}</td>
+              <td class="fw-600">${Utils.money(bc ? bc.total : 0, 0)}</td>
+              <td>${Utils.formatNum(bc ? bc.producedWeight : 0)}</td>
+              <td class="fw-600">${Utils.money(bc ? bc.costPerTon : 0, 0)}</td>
+              <td>${Utils.money(bc ? bc.costPerKg : 0, 4)}</td>
+              <td style="color:${(bc ? bc.deviation : 0) > 0 ? 'var(--c-red)' : 'var(--c-green)'}">${Utils.money(bc ? bc.deviation : 0)}</td>
+            </tr>`;
+          }).join('')}
+        </tbody></table>
+      </div>
+    `;
+    html += this._footer();
+    return html;
+  },
+
+  /* ============ تقرير قيمة المخزون ============ */
+  _rStockValue() {
+    const cur = Storage.obj('settings').currency || 'ج.م';
+    /* قيمة مخزون المواد */
+    const mats = Storage.list('materials').filter(m => !m.archived);
+    const matRows = mats.map(m => {
+      const bal = DB.materialBalance(m.id);
+      return { m, bal };
+    });
+    const matValue = matRows.reduce((s, r) => s + r.bal.value, 0);
+    /* قيمة مخزون البكر داخل المخزن */
+    const storeCoils = Storage.list('coils').filter(c => !c.archived && ['available', 'reserved', 'needs_review', 'quality_hold', 'preparing'].includes(c.status));
+    const coilValue = storeCoils.reduce((s, c) => s + (c.unitCost || 0), 0);
+
+    let html = this._header('▦ قيمة المخزون الفعلية', { periodLabel: 'الكل', startLabel: '—', endLabel: '—' });
+    html += `
+      <div class="stats-grid mb-4">
+        <div class="stat-card is-blue"><div class="stat-icon">▤</div><div class="stat-label">قيمة مخزون المواد</div><div class="stat-value">${Utils.money(matValue, 0)}</div><div class="stat-foot">${cur}</div></div>
+        <div class="stat-card is-green"><div class="stat-icon">▦</div><div class="stat-label">قيمة مخزون البكر</div><div class="stat-value">${Utils.money(coilValue, 0)}</div><div class="stat-foot">${cur}</div></div>
+        <div class="stat-card is-gold"><div class="stat-icon">Σ</div><div class="stat-label">إجمالي قيمة المخزون</div><div class="stat-value">${Utils.money(matValue + coilValue, 0)}</div><div class="stat-foot">${cur}</div></div>
+      </div>
+      <h4 class="mb-2">مخزون المواد (دشت / كرتون / خامات)</h4>
+      <div class="table-wrap mb-3">
+        <table class="data-table"><thead><tr><th>الكود</th><th>الصنف</th><th>الفئة</th><th>الرصيد</th><th>الوحدة</th><th>متوسط التكلفة</th><th>القيمة</th></tr></thead><tbody>
+        ${matRows.length === 0 ? '<tr><td colspan="7">لا توجد مواد</td></tr>' :
+          matRows.map(({ m, bal }) => `<tr><td class="fw-600">${Utils.esc(m.code)}</td><td>${Utils.esc(m.name)}</td><td>${DB.MAT_CATEGORIES[m.category]?.label || m.category}</td><td>${Utils.formatNum(bal.balance)}</td><td>${Utils.esc(m.unit)}</td><td>${Utils.money(bal.avgCost, 4)}</td><td>${Utils.money(bal.value)}</td></tr>`).join('')}
+        </tbody></table>
+      </div>
+      <h4 class="mb-2">مخزون البكر داخل المخزن (${storeCoils.length} بكرة)</h4>
+      <div class="table-wrap">
+        <table class="data-table"><thead><tr><th>الكود</th><th>المقاس</th><th>الجرام</th><th>الوزن كجم</th><th>تكلفة البكرة</th><th>الحالة</th></tr></thead><tbody>
+        ${storeCoils.length === 0 ? '<tr><td colspan="6">لا توجد بكر في المخزن</td></tr>' :
+          storeCoils.map(c => `<tr><td class="fw-600">${Utils.esc(c.code)}</td><td>${Utils.esc(c.size)}</td><td>${Utils.esc(c.gram)}</td><td>${Utils.formatNum(c.weight, 1)}</td><td>${c.unitCost ? Utils.money(c.unitCost) : '—'}</td><td><span class="badge ${(Utils.COIL_STATUS[c.status] || {}).badge}">${(Utils.COIL_STATUS[c.status] || {}).label}</span></td></tr>`).join('')}
+        </tbody></table>
+      </div>
+    `;
+    html += this._footer();
+    return html;
+  },
+
+  /* تصدير جدول عام إلى Excel (تستخدمه كل الوحدات) */
+  exportTableExcel(sheetName, headers, rows) {
+    try {
+      const blob = Utils.aoaToXlsxBlob(headers, rows, sheetName);
+      Utils.downloadBlob(`${sheetName}_${Utils.today()}.xlsx`, blob);
+      Toast.success('تم التصدير', `تم تصدير "${sheetName}" إلى Excel (${rows.length} سجل)`);
+      Audit.log('backup_export', 'report', null, { notes: `تصدير Excel: ${sheetName} (${rows.length} سجل)` });
+    } catch (err) {
+      console.error('XLSX export failed:', err);
+      const csv = Utils.arrayToCSV(rows, headers);
+      Utils.download(`${sheetName}_${Utils.today()}.csv`, csv, 'text/csv');
+      Toast.warning('تم التصدير (CSV)', 'تعذّر توليد Excel، تم استخدام CSV كبديل');
+    }
   },
 
   _header(title, range) {
@@ -649,6 +788,35 @@ const Reports = {
         rows = Audit.list().filter(l =>
           this._inRange(l.date + 'T' + (l.time || '00:00'), start, end)
         ).map(l => [Audit.actionLabel(l.action), Audit.entityLabel(l.entity), l.user, l.date, l.time, l.notes]);
+        break;
+      case 'waste':
+        sheetName = 'الهالك والفروق';
+        headers = ['الرول','التاريخ','وزن الرول','مجموع البكر','الهالك','هالك %','الفرق'];
+        rows = Storage.list('cutRolls').filter(c =>
+          this._inRange(c.createdAt, start, end)
+        ).map(c => [c.rollNumber, c.createdAt, c.rollWeight ?? '', c.coilsWeight ?? '', c.waste ?? 0, (c.wastePct ?? 0) + '%', c.diff ?? '']);
+        break;
+      case 'batchcost':
+        sheetName = 'تكاليف التشغيلات';
+        return this.exportTableExcel('تكاليف التشغيلات',
+          ['التشغيلة','التاريخ','المنتج','مواد مخططة','مواد فعلية','إجمالي التكلفة','الوزن كجم','تكلفة الطن','تكلفة الكيلو'],
+          Storage.list('batches').filter(b => !['draft','cancelled'].includes(b.status)).map(b => {
+            const bc = DB.batchCost(b.id);
+            return [b.no, b.date, (b.productType || '') + ' ' + (b.targetGram || ''),
+              bc ? bc.matPlanned : 0, bc ? bc.matActual : 0, bc ? bc.total : 0,
+              bc ? bc.producedWeight : 0, bc ? Math.round(bc.costPerTon) : 0, bc ? bc.costPerKg.toFixed(4) : 0];
+          }));
+      case 'stockvalue':
+        sheetName = 'قيمة المخزون';
+        headers = ['النوع','الكود/الكود','الصنف/المقاس','الرصيد/الوزن','الوحدة','التكلفة','القيمة'];
+        rows = [
+          ...Storage.list('materials').filter(m => !m.archived).map(m => {
+            const bal = DB.materialBalance(m.id);
+            return ['مادة', m.code, m.name, bal.balance, m.unit, bal.avgCost, bal.value];
+          }),
+          ...Storage.list('coils').filter(c => !c.archived && ['available','reserved','needs_review','quality_hold','preparing'].includes(c.status))
+            .map(c => ['بكرة', c.code, c.size + '/' + c.gram, c.weight, 'كجم', c.unitCost || 0, c.unitCost || 0])
+        ];
         break;
       default:
         headers = ['لا يوجد تصدير لهذا النوع'];

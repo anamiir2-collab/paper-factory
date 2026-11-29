@@ -25,6 +25,8 @@ const Production = {
               <option value="">كل الحالات</option>
               <option value="new">جديد</option>
               <option value="in_quality">بالجودة</option>
+              <option value="approved">معتمد من الجودة</option>
+              <option value="rejected">مرفوض</option>
               <option value="in_cutting">بالمقص</option>
               <option value="cut">تم قصه</option>
               <option value="archived">مؤرشف</option>
@@ -61,6 +63,8 @@ const Production = {
   },
 
   _loadTable() {
+    /* لا شيء لتحديثه إذا لم تكن صفحة الإنتاج معروضة (استدعاء من صفحة أخرى) */
+    if (!document.getElementById('rollsTbody')) return;
     const search = document.getElementById('prodSearch').value.toLowerCase().trim();
     const shift = document.getElementById('prodShiftFilter').value;
     const status = document.getElementById('prodStatusFilter').value;
@@ -103,7 +107,9 @@ const Production = {
     const edit = editId ? Storage.find('rolls', editId) : null;
     const settings = Storage.obj('settings');
     const paperTypes = settings.defaultPaperTypes || ['فلوت فاخر','توب لاينر','تست معالج'];
-    
+    const machines = Storage.list('machines').filter(m => m.active);
+    const batches = Storage.list('batches').filter(b => ['approved', 'in_production'].includes(b.status) || (edit && edit.batchId === b.id));
+    const rolls = Storage.list('rolls');
 
     const body = `
       <form id="rollForm">
@@ -111,7 +117,7 @@ const Production = {
           <div class="form-group">
             <label>رقم الرول <span class="req">*</span></label>
             <input type="text" name="rollNumber" required value="${edit ? Utils.esc(edit.rollNumber) : ''}" ${edit ? 'readonly' : ''} class="form-control" placeholder="مثال: 13626">
-            <div class="form-hint">يجب أن يكون فريداً</div>
+            <div class="form-hint">يجب أن يكون فريداً - لا يُسمح بالتكرار</div>
           </div>
           <div class="form-group">
             <label>تاريخ الإنتاج <span class="req">*</span></label>
@@ -143,7 +149,7 @@ const Production = {
                step="1"
                required
                value="${edit ? edit.gram : ''}"
-               class="from-control"
+               class="form-control"
                placeholder="مثال : 100"
                >
           </div>
@@ -154,6 +160,25 @@ const Production = {
           <div class="form-group">
             <label>العرض (سم) <span class="req">*</span></label>
             <input type="number" name="width" step="1" required value="${edit ? edit.width : ''}" class="form-control" placeholder="مثال: 240">
+          </div>
+          <div class="form-group">
+            <label>تشغيلة التحضير</label>
+            <select name="batchId" class="form-control">
+              <option value="">— بدون تشغيلة —</option>
+              ${batches.map(b => `<option value="${b.id}" ${edit && edit.batchId === b.id ? 'selected' : ''}>${Utils.esc(b.no)} - ${Utils.esc(b.productType || '')} ${Utils.esc(b.targetGram || '')}</option>`).join('')}
+            </select>
+            <div class="form-hint">${batches.length ? 'اربط الرول بالتشغيلة لحساب التكلفة الفعلية' : 'لا توجد تشغيلات معتمدة - أنشئها من قسم التحضيرات'}</div>
+          </div>
+          <div class="form-group">
+            <label>الماكينة</label>
+            <select name="machineId" class="form-control">
+              <option value="">— بدون —</option>
+              ${machines.map(m => `<option value="${m.id}" ${edit && edit.machineId === m.id ? 'selected' : ''}>${Utils.esc(m.name)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>اسم المشغل</label>
+            <input type="text" name="operator" value="${edit ? Utils.esc(edit.operator || '') : ''}" class="form-control" placeholder="اسم مشغل الماكينة">
           </div>
         </div>
         <div class="form-group mt-2">
@@ -198,12 +223,17 @@ const Production = {
       gram: parseInt(data.gram),
       weight: parseFloat(data.weight),
       width: parseInt(data.width),
-      notes: data.notes,
-      status: 'new'
+      batchId: data.batchId || null,
+      machineId: data.machineId || null,
+      operator: data.operator || '',
+      notes: data.notes
     };
 
     if (editId) {
       const old = Storage.find('rolls', editId);
+      /* الحفاظ على حالة الرول عند التعديل - لا إعادة تعيين */
+      prepared.status = old.status;
+      prepared.archived = old.archived;
       Storage.update('rolls', editId, prepared);
       Audit.log('update', 'roll', editId, {
         oldValue: old.rollNumber,
@@ -216,14 +246,16 @@ const Production = {
       prepared.createdAt = Utils.nowDateTime();
       prepared.createdBy = user.id;
       prepared.archived = false;
+      prepared.status = 'new';
       Storage.insert('rolls', prepared);
-      Audit.log('create', 'roll', prepared.id, { notes: `إضافة الرول ${prepared.rollNumber}` });
+      Audit.log('create', 'roll', prepared.id, {
+        notes: `إضافة الرول ${prepared.rollNumber}${prepared.batchId ? ' مرتبط بتشغيلة ' + DB.batchNo(prepared.batchId) : ''}`
+      });
       Toast.success('تم الحفظ', `تم تسجيل الرول ${prepared.rollNumber} بنجاح`);
     }
 
     Modal.close();
     this._loadTable();
-    Dashboard.render(document.getElementById('pageContainer'));
   },
 
   viewRoll(id) {
@@ -247,6 +279,9 @@ const Production = {
             <tr><th>الجرام</th><td>${Utils.esc(r.gram)} GSM</td></tr>
             <tr><th>الوزن</th><td>${Utils.formatNum(r.weight)} كجم</td></tr>
             <tr><th>العرض</th><td>${Utils.formatNum(r.width)} مم</td></tr>
+            <tr><th>التشغيلة</th><td>${r.batchId ? `${Utils.esc(DB.batchNo(r.batchId))} - تكلفة الكيلو ${Utils.money(DB.rollCostPerKg(r.id), 4)}` : '—'}</td></tr>
+            <tr><th>الماكينة</th><td>${r.machineId ? Utils.esc(DB.machineName(r.machineId)) : '—'}</td></tr>
+            <tr><th>المشغل</th><td>${Utils.esc(r.operator || '—')}</td></tr>
             <tr><th>الحالة</th><td><span class="badge ${(Utils.ROLL_STATUS[r.status]||{}).badge}">${(Utils.ROLL_STATUS[r.status]||{}).label}</span></td></tr>
             <tr><th>ملاحظات</th><td>${Utils.esc(r.notes) || '—'}</td></tr>
           </table>

@@ -955,3 +955,57 @@ textarea.form-control {
   body { background: #fff; }
   .card { border: 1px solid #ddd; box-shadow: none; }
 }
+
+/* ============ v2 ERP الإضافات ============ */
+
+.nav-group-title {
+  padding: 14px 20px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--c-gray-500);
+  letter-spacing: .3px;
+  border-bottom: 1px solid rgba(255,255,255,.04);
+}
+
+.sidebar-nav ul { padding: 0; }
+
+.tabs-scroll {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.tabs-scroll .tab-btn { white-space: nowrap; }
+
+.dash-section-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--c-navy);
+  margin: 18px 0 10px;
+  padding-inline-start: 10px;
+  border-inline-start: 4px solid var(--c-navy);
+}
+.dash-section-title:first-child { margin-top: 4px; }
+
+.stat-value { word-break: break-word; }
+.stat-card .stat-foot { font-size: 11px; color: var(--c-text-muted); margin-top: 2px; }
+
+.badge-orange {
+  background: var(--c-orange-light);
+  color: var(--c-orange);
+}
+
+tfoot tr { font-weight: 700; }
+
+/* الطباعة A4 مضغوطة */
+@media print {
+  .sidebar, .topbar, .bottom-nav, .more-drawer, .toast-container,
+  .modal-overlay, .menu-toggle, .icon-btn, .actions, .filter-bar,
+  .btn, button { display: none !important; }
+  .main-content { margin: 0 !important; padding: 0 !important; }
+  .page-container { padding: 0 !important; }
+  .card { box-shadow: none !important; border: 1px solid #ccc; page-break-inside: avoid; }
+  body { font-size: 11px; }
+  .data-table { font-size: 10px; }
+  @page { size: A4; margin: 10mm; }
+}

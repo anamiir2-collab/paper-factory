@@ -6,13 +6,15 @@ const Quality = {
   render(container) {
     container.innerHTML = `
       <div class="tabs">
-        <button class="tab-btn active" data-tab="tests">اختبارات الجودة</button>
+        <button class="tab-btn active" data-tab="tests">جودة الإنتاج (الرولات)</button>
+        <button class="tab-btn" data-tab="final">الجودة النهائية (بعد المقص)</button>
         <button class="tab-btn" data-tab="specs">مواصفات الجودة</button>
         <button class="tab-btn" data-tab="problems">المشاكل</button>
         <button class="tab-btn" data-tab="reviews">بكر تحتاج مراجعة</button>
       </div>
 
       <div class="tab-panel active" id="tab-tests"></div>
+      <div class="tab-panel" id="tab-final"></div>
       <div class="tab-panel" id="tab-specs"></div>
       <div class="tab-panel" id="tab-problems"></div>
       <div class="tab-panel" id="tab-reviews"></div>
@@ -29,15 +31,211 @@ const Quality = {
     });
 
     this._renderTests();
+    this._renderFinal();
     this._renderSpecs();
     this._renderProblems();
     this._renderReviews();
   },
 
+  /* ============ الجودة النهائية بعد المقص (البوابة الثانية) ============ */
+  _renderFinal() {
+    const container = document.getElementById('tab-final');
+    if (!container) return;
+    const settings = Storage.obj('settings');
+    const pending = Storage.list('coils').filter(c => !c.archived && ['pending', 'recheck'].includes(c.finalQuality));
+    const inspected = Storage.list('coils').filter(c => !c.archived && c.finalQualityAt)
+      .sort((a, b) => (b.finalQualityAt || '').localeCompare(a.finalQualityAt || '')).slice(0, 30);
+
+    container.innerHTML = `
+      <div class="stats-grid mb-4">
+        <div class="stat-card is-gold"><div class="stat-icon">⏳</div><div class="stat-label">بكر تنتظر الفحص النهائي</div><div class="stat-value">${pending.length}</div></div>
+        <div class="stat-card is-green"><div class="stat-icon">✓</div><div class="stat-label">مقبولة للمخزن</div><div class="stat-value">${Storage.list('coils').filter(c => c.finalQuality === 'accepted').length}</div></div>
+        <div class="stat-card is-red"><div class="stat-icon">✕</div><div class="stat-label">مرفوضة نهائياً</div><div class="stat-value">${Storage.list('coils').filter(c => c.finalQuality === 'rejected').length}</div></div>
+      </div>
+
+      <div class="card mb-4">
+        <div class="card-header">
+          <h3>↻ بكر تنتظر الجودة النهائية (${pending.length})</h3>
+        </div>
+        <div class="card-body" style="padding:0">
+          ${pending.length === 0 ? `<div class="empty-state"><div class="empty-icon">✓</div><p>لا توجد بكر تنتظر الفحص النهائي${settings.requireFinalQuality ? '' : ' (الفحص النهائي غير مفعل بالإعدادات)'}</p></div>` : `
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>الكود</th><th>الرول الأم</th><th>المقاس</th><th>الجرام</th><th>الوزن</th><th>الوصلات</th><th>تاريخ القص</th><th>الفحص السابق</th><th></th></tr></thead>
+                <tbody>
+                  ${pending.map(c => `<tr>
+                    <td class="fw-600">${Utils.esc(c.code)}</td>
+                    <td>${Utils.esc(c.parentRollNumber)}</td>
+                    <td>${Utils.esc(c.size)}</td>
+                    <td>${Utils.esc(c.gram)}</td>
+                    <td>${Utils.formatNum(c.weight)} كجم</td>
+                    <td>${c.joints}</td>
+                    <td>${Utils.formatDateAr(c.createdAt)}</td>
+                    <td>${c.finalQuality === 'recheck' ? '<span class="badge badge-gold">يحتاج إعادة فحص</span>' : '<span class="badge badge-gray">لم يُفحص</span>'}</td>
+                    <td><button class="btn btn-primary btn-sm" onclick="Quality.openFinalForm('${c.id}')">فحص نهائي</button></td>
+                  </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          `}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>📋 آخر عمليات الفحص النهائي</h3></div>
+        <div class="card-body" style="padding:0">
+          ${inspected.length === 0 ? `<div class="empty-state"><p>لا توجد عمليات فحص نهائي بعد</p></div>` : `
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>الكود</th><th>الرول الأم</th><th>المقاس</th><th>الجرام الفعلي</th><th>الوزن</th><th>النتيجة</th><th>المفتش</th><th>التاريخ</th><th>السبب</th></tr></thead>
+                <tbody>
+                  ${inspected.map(c => `<tr>
+                    <td class="fw-600">${Utils.esc(c.code)}</td>
+                    <td>${Utils.esc(c.parentRollNumber)}</td>
+                    <td>${Utils.esc(c.finalSize ?? c.size)}</td>
+                    <td>${Utils.esc(c.finalGram ?? c.gram)}</td>
+                    <td>${Utils.formatNum(c.finalWeight ?? c.weight)} كجم</td>
+                    <td><span class="badge ${c.finalQuality === 'accepted' ? 'badge-green' : c.finalQuality === 'rejected' ? 'badge-red' : 'badge-gold'}">${{ accepted: 'مقبولة للمخزن', rejected: 'مرفوضة', recheck: 'إعادة فحص' }[c.finalQuality] || '—'}</span></td>
+                    <td>${Utils.esc(c.finalQualityBy || '—')}</td>
+                    <td>${c.finalQualityAt ? Utils.formatDateAr(c.finalQualityAt) : '—'}</td>
+                    <td class="text-danger" style="font-size:11px">${Utils.esc(c.finalQualityReason || '—')}</td>
+                  </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          `}
+        </div>
+      </div>
+    `;
+  },
+
+  openFinalForm(coilId) {
+    const c = Storage.find('coils', coilId);
+    if (!c) return;
+    const body = `
+      <form id="finalQualityForm">
+        <div class="alert alert-info mb-3">
+          <strong>البكرة:</strong> ${Utils.esc(c.code)} من الرول <strong>${Utils.esc(c.parentRollNumber)}</strong><br>
+          مقاس القص: ${Utils.esc(c.size)} • جرام القص: ${Utils.esc(c.gram)} • وزن القص: ${Utils.formatNum(c.weight)} كجم
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>المقاس الفعلي</label>
+            <input type="number" name="size" step="1" value="${c.size}" class="form-control">
+          </div>
+          <div class="form-group">
+            <label>الجرام الفعلي <span class="req">*</span></label>
+            <input type="number" name="gram" min="50" step="1" required value="${c.gram}" class="form-control">
+          </div>
+          <div class="form-group">
+            <label>الوزن الفعلي (كجم) <span class="req">*</span></label>
+            <input type="number" name="weight" step="0.1" min="0" required value="${c.weight}" class="form-control">
+          </div>
+          <div class="form-group">
+            <label>تاريخ الفحص <span class="req">*</span></label>
+            <input type="date" name="date" required value="${Utils.today()}" class="form-control">
+          </div>
+          <div class="form-group">
+            <label>اسم المفتش</label>
+            <input type="text" name="inspector" value="${Utils.esc(Auth.currentUser()?.name || '')}" class="form-control" readonly>
+          </div>
+          <div class="form-group">
+            <label>النتيجة <span class="req">*</span></label>
+            <select name="result" id="finalResult" required class="form-control" onchange="Quality._toggleFinalReason()">
+              <option value="accepted">مقبولة للمخزن</option>
+              <option value="rejected">مرفوضة</option>
+              <option value="recheck">تحتاج إعادة فحص</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>الموقع التخزيني (عند القبول)</label>
+            <input type="text" name="location" value="${Utils.esc(c.location || '')}" class="form-control" placeholder="مثال: رف A-3">
+          </div>
+          <div class="form-group" id="finalReasonGroup" style="display:none">
+            <label>سبب الرفض <span class="req">*</span></label>
+            <input type="text" name="reason" class="form-control" placeholder="سبب الرفض...">
+          </div>
+        </div>
+        <div class="form-group mt-2">
+          <label>ملاحظات الفحص</label>
+          <textarea name="notes" rows="2" class="form-control"></textarea>
+        </div>
+      </form>
+    `;
+    const footer = `
+      <button class="btn btn-ghost" onclick="Modal.close()">إلغاء</button>
+      <button class="btn btn-success" onclick="Quality.saveFinal('${coilId}')">حفظ نتيجة الفحص</button>
+    `;
+    Modal.open('الجودة النهائية - البكرة ' + c.code, body, footer, 'md');
+  },
+
+  _toggleFinalReason() {
+    const result = document.getElementById('finalResult').value;
+    document.getElementById('finalReasonGroup').style.display = result === 'rejected' ? '' : 'none';
+  },
+
+  saveFinal(coilId) {
+    const c = Storage.find('coils', coilId);
+    if (!c) return;
+    const form = document.getElementById('finalQualityForm');
+    const fd = new FormData(form);
+    const result = fd.get('result');
+    const weight = Utils.toNum(fd.get('weight'));
+    const reason = (fd.get('reason') || '').trim();
+    const user = Auth.currentUser();
+
+    if (result === 'rejected' && !reason) {
+      return Toast.error('سبب مطلوب', 'أدخل سبب الرفض');
+    }
+    if (weight <= 0) return Toast.error('وزن غير صحيح', 'أدخل وزناً أكبر من صفر');
+
+    const settings = Storage.obj('settings');
+    const updates = {
+      finalQuality: result,
+      finalSize: parseInt(fd.get('size')) || c.size,
+      finalGram: parseInt(fd.get('gram')) || c.gram,
+      finalWeight: weight,
+      finalQualityAt: Utils.nowDateTime(),
+      finalQualityBy: user ? user.name : '',
+      finalQualityById: user ? user.id : null,
+      finalQualityDate: fd.get('date'),
+      finalQualityReason: reason,
+      finalQualityNotes: fd.get('notes') || '',
+      weight: weight,
+      location: fd.get('location') || c.location || ''
+    };
+
+    if (result === 'accepted') {
+      updates.status = 'available';
+      /* تسعير البكرة عند قبولها للمخزن */
+      updates.unitCost = DB.priceCoil(coilId);
+    } else if (result === 'rejected') {
+      updates.status = 'rejected';
+    } else {
+      updates.status = 'quality_hold';
+      updates.finalQuality = 'recheck';
+    }
+
+    Storage.update('coils', coilId, updates);
+    Audit.log(result === 'accepted' ? 'quality_pass' : 'quality_fail', 'coil', coilId, {
+      oldValue: c.finalQuality || 'pending',
+      newValue: result,
+      reason: reason,
+      notes: `فحص نهائي للبكرة ${c.code} - النتيجة: ${{ accepted: 'مقبولة للمخزن', rejected: 'مرفوضة', recheck: 'إعادة فحص' }[result]}${reason ? ' - ' + reason : ''}`
+    });
+
+    Toast.success('تم الحفظ', `نتيجة الفحص النهائي للبكرة ${c.code}: ${{ accepted: 'مقبولة للمخزن' + (updates.unitCost ? ' بتكلفة ' + Utils.money(updates.unitCost) : ''), rejected: 'مرفوضة', recheck: 'تحتاج إعادة فحص' }[result]}`);
+    Modal.close();
+    this._renderFinal();
+    Notifications.checkReviews();
+    App.updateNotifBadge();
+  },
+
   /* ============ اختبارات الجودة ============ */
   _renderTests() {
-    const tests = Storage.list('qualityTests').slice().reverse();
     const container = document.getElementById('tab-tests');
+    if (!container) return;
+    const tests = Storage.list('qualityTests').slice().reverse();
     container.innerHTML = `
       <div class="card mb-4">
         <div class="card-header">
@@ -54,6 +252,7 @@ const Quality = {
                   const roll = Storage.find('rolls', t.rollId);
                   const user = Storage.find('users', t.inspector);
                   const company = t.companyId ? Storage.find('companies', t.companyId) : null;
+                  const canGate = Auth.can('quality') && roll && ['new', 'in_quality'].includes(roll.status);
                   return `<tr>
                     <td class="fw-600">${Utils.esc(t.rollNumber)}</td>
                     <td>${company ? `<span class="badge badge-blue">${Utils.esc(company.name)}</span>` : '<span class="text-muted">—</span>'}</td>
@@ -62,7 +261,15 @@ const Quality = {
                     <td>${Utils.formatDateAr(t.createdAt)}</td>
                     <td><span class="badge ${t.overallPass ? 'badge-green' : 'badge-red'}">${t.overallPass ? 'مطابق' : 'غير مطابق'}</span></td>
                     <td>${user ? Utils.esc(user.name) : '—'}</td>
-                    <td><button class="btn btn-outline btn-sm" onclick="Quality.viewTest('${t.id}')">عرض</button></td>
+                    <td>
+                      <div class="row-actions">
+                        <button class="btn btn-outline btn-sm" onclick="Quality.viewTest('${t.id}')">عرض</button>
+                        ${canGate ? `
+                          <button class="btn btn-success btn-sm" onclick="Quality.decideRoll('${t.rollId}','approved')" title="اعتماد الرول">✓ اعتماد</button>
+                          <button class="btn btn-danger btn-sm" onclick="Quality.decideRoll('${t.rollId}','rejected')" title="رفض الرول">✕ رفض</button>
+                        ` : ''}
+                      </div>
+                    </td>
                   </tr>`;
                 }).join('')}
               </tbody>
@@ -328,6 +535,38 @@ const Quality = {
     App.updateNotifBadge();
   },
 
+  /* قرار بوابة الجودة على الرول: اعتماد أو رفض موثق */
+  decideRoll(rollId, decision) {
+    const r = Storage.find('rolls', rollId);
+    if (!r) return;
+    const user = Auth.currentUser();
+    if (!Auth.can('quality') && !Auth.isAdmin()) {
+      return Toast.error('صلاحية', 'قرار الجودة لمسؤول الجودة فقط');
+    }
+    if (['cut', 'in_cutting', 'archived'].includes(r.status)) {
+      return Toast.error('متأخر', 'الرول تم قصه بالفعل - لا يمكن تغيير قرار الجودة');
+    }
+
+    if (decision === 'approved') {
+      Storage.update('rolls', rollId, { status: 'approved', qualityDecidedBy: user?.name, qualityDecidedAt: Utils.nowDateTime() });
+      Audit.log('quality_pass', 'roll', rollId, {
+        oldValue: r.status, newValue: 'approved',
+        notes: `اعتماد الرول ${r.rollNumber} من الجودة بواسطة ${user?.name}`
+      });
+      Toast.success('تم الاعتماد', `الرول ${r.rollNumber} معتمد ويمكن إرساله للمقص`);
+    } else {
+      const reason = prompt('سبب رفض الرول ' + r.rollNumber + ':');
+      if (!reason) return;
+      Storage.update('rolls', rollId, { status: 'rejected', qualityRejectionReason: reason, qualityDecidedBy: user?.name, qualityDecidedAt: Utils.nowDateTime() });
+      Audit.log('quality_fail', 'roll', rollId, {
+        oldValue: r.status, newValue: 'rejected', reason,
+        notes: `رفض الرول ${r.rollNumber} - ${reason}`
+      });
+      Toast.warning('تم الرفض', `الرول ${r.rollNumber} مرفوض - ${reason}`);
+    }
+    this._renderTests();
+  },
+
   viewTest(id) {
     const t = Storage.find('qualityTests', id);
     if (!t) return;
@@ -387,8 +626,9 @@ const Quality = {
 
   /* ============ مواصفات الجودة ============ */
   _renderSpecs() {
-    const specs = Storage.list('qualitySpecs');
     const container = document.getElementById('tab-specs');
+    if (!container) return;
+    const specs = Storage.list('qualitySpecs');
     container.innerHTML = `
       <div class="card">
         <div class="card-header">
@@ -579,8 +819,9 @@ const Quality = {
 
   /* ============ المشاكل ============ */
   _renderProblems() {
-    const problems = Storage.list('problems');
     const container = document.getElementById('tab-problems');
+    if (!container) return;
+    const problems = Storage.list('problems');
     container.innerHTML = `
       <div class="card">
         <div class="card-header">
@@ -673,8 +914,9 @@ const Quality = {
 
   /* ============ بكر تحتاج مراجعة ============ */
   _renderReviews() {
-    const reviews = Storage.list('coils').filter(c => c.status === 'needs_review');
     const container = document.getElementById('tab-reviews');
+    if (!container) return;
+    const reviews = Storage.list('coils').filter(c => c.status === 'needs_review');
     container.innerHTML = `
       <div class="card">
         <div class="card-header">

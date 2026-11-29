@@ -20,6 +20,7 @@ const Inventory = {
               <option value="">كل الحالات</option>
               <option value="available">متاحة</option>
               <option value="reserved">محجوزة</option>
+              <option value="preparing">جاري تجهيزها</option>
               <option value="dispatched">مصروفة</option>
               <option value="loaded">تم تحميلها</option>
               <option value="rejected">مرفوضة</option>
@@ -47,7 +48,9 @@ const Inventory = {
                 <th>الوزن</th>
                 <th>الوصلات</th>
                 <th>الحالة</th>
-                <th class="hide-mobile">المشكلة</th>
+                <th>الجودة النهائية</th>
+                <th>تكلفة البكرة</th>
+                <th class="hide-mobile">الموقع</th>
                 <th></th>
               </tr></thead>
               <tbody id="invTbody"></tbody>
@@ -77,21 +80,25 @@ const Inventory = {
     const size = document.getElementById('invSizeFilter').value;
 
     let coils = Storage.list('coils').filter(c => !c.archived).slice().reverse();
+    /* الرصيد المتاح لا يشمل الرصيد الصفري ولا المصروفة */
+    if (status === 'available') coils = coils.filter(c => c.status === 'available' && (c.weight || 0) > 0);
+    else if (status) coils = coils.filter(c => c.status === status);
     if (search) coils = coils.filter(c =>
       c.code.toLowerCase().includes(search) ||
       (c.parentRollNumber || '').toLowerCase().includes(search)
     );
-    if (status) coils = coils.filter(c => c.status === status);
     if (type) coils = coils.filter(c => c.type === type);
     if (size) coils = coils.filter(c => c.size == size);
 
     const tbody = document.getElementById('invTbody');
     if (!coils.length) {
-      tbody.innerHTML = `<tr><td colspan="10"><div class="empty-state"><div class="empty-icon">∅</div><p>لا توجد بكر مطابقة</p></div></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="12"><div class="empty-state"><div class="empty-icon">∅</div><p>لا توجد بكر مطابقة</p></div></td></tr>`;
       return;
     }
+    const cur = Storage.obj('settings').currency || 'ج.م';
     tbody.innerHTML = coils.map(c => {
       const st = Utils.COIL_STATUS[c.status] || { label: c.status, badge: 'badge-gray' };
+      const fq = { accepted: '<span class="badge badge-green">مقبولة</span>', rejected: '<span class="badge badge-red">مرفوضة</span>', recheck: '<span class="badge badge-gold">إعادة فحص</span>', pending: '<span class="badge badge-gray">تنتظر الفحص</span>' }[c.finalQuality] || '<span class="badge badge-green">مقبولة</span>';
       return `<tr>
         <td class="fw-600">${Utils.esc(c.code)}</td>
         <td>${Utils.esc(c.parentRollNumber)}</td>
@@ -101,7 +108,9 @@ const Inventory = {
         <td>${Utils.formatNum(c.weight)} كجم</td>
         <td>${c.joints}</td>
         <td><span class="badge ${st.badge}">${st.label}</span></td>
-        <td class="hide-mobile">${c.problemId && c.problemId !== 'p_none' ? `<span class="badge badge-gold">${Utils.esc(c.problemName)}</span>` : '—'}</td>
+        <td>${fq}</td>
+        <td>${c.unitCost ? Utils.money(c.unitCost) + ' ' + cur : '—'}</td>
+        <td class="hide-mobile">${Utils.esc(c.location || '—')}</td>
         <td><button class="btn btn-outline btn-sm" onclick="Inventory.viewCoil('${c.id}')">تفاصيل</button></td>
       </tr>`;
     }).join('');
@@ -157,22 +166,29 @@ const Inventory = {
   },
 
   _loadStats() {
+    if (!document.getElementById('invStats')) return;
     const coils = Storage.list('coils').filter(c => !c.archived);
+    const cur = Storage.obj('settings').currency || 'ج.م';
     const total = coils.length;
-    const available = coils.filter(c => c.status === 'available').length;
-    const reserved = coils.filter(c => c.status === 'reserved').length;
-    const dispatched = coils.filter(c => c.status === 'dispatched').length;
-    const rejected = coils.filter(c => c.status === 'rejected').length;
+    const inStore = coils.filter(c => ['available', 'reserved', 'needs_review', 'quality_hold'].includes(c.status));
+    const available = coils.filter(c => c.status === 'available' && (c.weight || 0) > 0);
+    const reserved = coils.filter(c => c.status === 'reserved');
+    const dispatched = coils.filter(c => c.status === 'dispatched');
+    const rejected = coils.filter(c => c.status === 'rejected');
     const totalWeight = coils.reduce((s, c) => s + (c.weight || 0), 0);
+    const availableWeight = available.reduce((s, c) => s + (c.weight || 0), 0);
+    /* قيمة المخزون الفعلية: البكر داخل المخزن فقط × تكلفتها */
+    const storeValue = inStore.reduce((s, c) => s + (c.unitCost || 0), 0);
 
     document.getElementById('invStats').innerHTML = `
       <div class="stats-grid">
         <div class="stat-card is-blue"><div class="stat-icon">▦</div><div class="stat-label">إجمالي البكر</div><div class="stat-value">${total}</div></div>
-        <div class="stat-card is-green"><div class="stat-icon">✓</div><div class="stat-label">متاحة</div><div class="stat-value">${available}</div></div>
-        <div class="stat-card is-gold"><div class="stat-icon">$</div><div class="stat-label">محجوزة</div><div class="stat-value">${reserved}</div></div>
-        <div class="stat-card is-orange"><div class="stat-icon">→</div><div class="stat-label">مصروفة</div><div class="stat-value">${dispatched}</div></div>
-        <div class="stat-card is-red"><div class="stat-icon">✕</div><div class="stat-label">مرفوضة</div><div class="stat-value">${rejected}</div></div>
+        <div class="stat-card is-green"><div class="stat-icon">✓</div><div class="stat-label">متاحة</div><div class="stat-value">${available.length}</div><div class="stat-foot">${Utils.formatNum(availableWeight / 1000, 2)} طن</div></div>
+        <div class="stat-card is-gold"><div class="stat-icon">$</div><div class="stat-label">محجوزة</div><div class="stat-value">${reserved.length}</div></div>
+        <div class="stat-card is-orange"><div class="stat-icon">→</div><div class="stat-label">مصروفة</div><div class="stat-value">${dispatched.length}</div></div>
+        <div class="stat-card is-red"><div class="stat-icon">✕</div><div class="stat-label">مرفوضة</div><div class="stat-value">${rejected.length}</div></div>
         <div class="stat-card is-blue"><div class="stat-icon">⚖</div><div class="stat-label">إجمالي الوزن</div><div class="stat-value">${Utils.formatNum(totalWeight,1)}</div><div class="stat-foot">كجم</div></div>
+        <div class="stat-card is-green"><div class="stat-icon">Σ</div><div class="stat-label">قيمة المخزون الفعلية</div><div class="stat-value">${Utils.money(storeValue, 0)}</div><div class="stat-foot">${cur}</div></div>
       </div>
     `;
   },
@@ -304,6 +320,9 @@ const Inventory = {
           <tr><th>الوزن</th><td>${Utils.formatNum(c.weight)} كجم</td></tr>
           <tr><th>عدد الوصلات</th><td><span class="badge ${c.joints > 3 ? 'badge-gold' : 'badge-gray'}">${c.joints}</span></td></tr>
           <tr><th>الحالة</th><td><span class="badge ${st.badge}">${st.label}</span></td></tr>
+          <tr><th>الجودة النهائية</th><td>${{ accepted: 'مقبولة', rejected: 'مرفوضة', recheck: 'إعادة فحص', pending: 'تنتظر الفحص' }[c.finalQuality] || 'مقبولة'}${c.finalQualityBy ? ` - ${Utils.esc(c.finalQualityBy)}` : ''}</td></tr>
+          <tr><th>تكلفة البكرة</th><td>${c.unitCost ? Utils.money(c.unitCost) + ' ' + Utils.esc(Storage.obj('settings').currency || 'ج.م') + (c.weight > 0 ? ` (${Utils.money(c.unitCost / c.weight, 4)}/كجم)` : '') : '—'}</td></tr>
+          <tr><th>الموقع التخزيني</th><td>${Utils.esc(c.location || '—')}</td></tr>
           <tr><th>المشكلة</th><td>${c.problemId && c.problemId !== 'p_none' ? `<span class="badge badge-gold">${Utils.esc(c.problemName)}</span>` : '—'}</td></tr>
           <tr><th>ملاحظات</th><td>${Utils.esc(c.notes) || '—'}</td></tr>
         </table>
@@ -332,14 +351,48 @@ const Inventory = {
 
     const footer = `
       <button class="btn btn-ghost" onclick="Modal.close()">إغلاق</button>
+      ${(Auth.can('inventory') || Auth.isAdmin()) && ['available', 'reserved'].includes(c.status) ? `<button class="btn btn-outline" onclick="Inventory.editLocation('${c.id}')">📍 تعديل الموقع</button>` : ''}
       ${Auth.can('sales') && c.status === 'available' ? `<button class="btn btn-primary" onclick="Modal.close(); Sales.openReservation('${c.id}')">حجز</button>` : ''}
       ${Auth.can('sales') && c.status === 'reserved' ? `<button class="btn btn-success" onclick="Modal.close(); Sales.openDispatch('${c.id}')">صرف</button>` : ''}
     `;
     Modal.open(`تفاصيل البكرة ${c.code}`, body, footer, 'lg');
   },
 
+  /* تعديل الموقع التخزيني (استلام/نقل داخلي) */
+  editLocation(coilId) {
+    const c = Storage.find('coils', coilId);
+    if (!c) return;
+    const body = `
+      <div class="form-group">
+        <label>الموقع التخزيني للبكرة ${Utils.esc(c.code)}</label>
+        <input type="text" id="locInput" class="form-control" value="${Utils.esc(c.location || '')}" placeholder="مثال: رف A-3">
+      </div>
+    `;
+    const footer = `
+      <button class="btn btn-ghost" onclick="Modal.close()">إلغاء</button>
+      <button class="btn btn-primary" onclick="Inventory.saveLocation('${coilId}')">حفظ</button>
+    `;
+    Modal.open('تعديل الموقع التخزيني', body, footer, 'sm');
+  },
+
+  saveLocation(coilId) {
+    const loc = document.getElementById('locInput').value.trim();
+    const c = Storage.find('coils', coilId);
+    Storage.update('coils', coilId, { location: loc });
+    Audit.log('update', 'coil', coilId, {
+      oldValue: c.location || '', newValue: loc,
+      notes: `تغيير موقع البكرة ${c.code}: ${c.location || '—'} → ${loc || '—'}`
+    });
+    Toast.success('تم', 'تم تحديث الموقع التخزيني');
+    Modal.close();
+    if (App.currentRoute === 'inventory') Inventory.render(document.getElementById('pageContainer'));
+  },
+
   openStocktake() {
-    const coils = Storage.list('coils').filter(c => !c.archived);
+    /* الجرد يشمل البكر الموجودة داخل المخزن فقط - ليس المصروفة أو المحملة */
+    const coils = Storage.list('coils').filter(c =>
+      !c.archived && ['available', 'reserved', 'needs_review', 'quality_hold', 'preparing'].includes(c.status)
+    );
     const body = `
       <p class="mb-3">جرد المخزن - تحقق من البكر المتاحة فعلياً. البكر المؤرشفة أو المرفوضة لن تظهر.</p>
       <div class="table-wrap" style="max-height:60vh;overflow:auto">

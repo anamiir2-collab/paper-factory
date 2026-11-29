@@ -313,6 +313,7 @@ const Utils = {
   COIL_STATUS: {
     available: { label: 'متاحة', badge: 'badge-green' },
     reserved: { label: 'محجوزة', badge: 'badge-blue' },
+    preparing: { label: 'جاري تجهيزها', badge: 'badge-orange' },
     dispatched: { label: 'مصروفة', badge: 'badge-gold' },
     rejected: { label: 'مرفوضة', badge: 'badge-red' },
     quality_hold: { label: 'محجوزة للجودة', badge: 'badge-orange' },
@@ -325,27 +326,75 @@ const Utils = {
   ROLL_STATUS: {
     new: { label: 'جديد', badge: 'badge-blue' },
     in_quality: { label: 'بالجودة', badge: 'badge-gold' },
+    approved: { label: 'معتمد من الجودة', badge: 'badge-green' },
+    rejected: { label: 'مرفوض', badge: 'badge-red' },
     in_cutting: { label: 'بالمقص', badge: 'badge-orange' },
     cut: { label: 'تم قصه', badge: 'badge-green' },
     archived: { label: 'مؤرشف', badge: 'badge-gray' }
   },
 
-  /* الأدوار */
-  ROLES: {
-    admin: { label: 'مدير', icon: '★' },
-    quality: { label: 'مسؤول جودة', icon: '✓' },
-    production: { label: 'إنتاج', icon: '⚙' },
-    inventory: { label: 'مخزن', icon: '▦' },
-    sales: { label: 'مبيعات', icon: '$' }
+  /* تنسيق مالي */
+  money(n, decimals = 2) {
+    if (n === null || n === undefined || isNaN(n)) return '0';
+    return Number(n).toLocaleString('en-US', {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals
+    });
   },
 
-  /* صلاحيات كل دور */
+  /* حماية من النقر المزدوج - ينفذ الدالة مرة واحدة حتى تنتهي */
+  once(fn) {
+    let running = false;
+    return function (...args) {
+      if (running) {
+        Toast.warning('انتظر', 'جاري تنفيذ العملية بالفعل...');
+        return;
+      }
+      running = true;
+      try {
+        const r = fn.apply(this, args);
+        if (r && typeof r.finally === 'function') {
+          r.finally(() => { running = false; });
+        } else {
+          running = false;
+        }
+      } catch (e) {
+        running = false;
+        throw e;
+      }
+    };
+  },
+
+  /* الأدوار (12 دور) */
+  ROLES: {
+    admin: { label: 'مدير النظام', icon: '★' },
+    dash_officer: { label: 'مسؤول الدشت', icon: '▤' },
+    materials_officer: { label: 'مسؤول الكرتون والخامات', icon: '▦' },
+    preparation_officer: { label: 'مسؤول التحضيرات', icon: '⚗' },
+    production_officer: { label: 'مسؤول الإنتاج', icon: '⚙' },
+    quality_manager: { label: 'مسؤول الجودة', icon: '✓' },
+    cutting_officer: { label: 'مسؤول المقص', icon: '✂' },
+    storekeeper: { label: 'أمين المخزن', icon: '▦' },
+    accountant: { label: 'المحاسب', icon: 'Σ' },
+    sales_officer: { label: 'مسؤول المبيعات', icon: '$' },
+    loading_officer: { label: 'مسؤول التحميل', icon: '⇨' },
+    viewer: { label: 'مراقب (قراءة فقط)', icon: '◉' }
+  },
+
+  /* صلاحيات كل دور (مسارات) */
   PERMISSIONS: {
-    admin: ['dashboard','production','quality','cutting','inventory','sales','companies','reports','search','notifications','users','settings'],
-    quality: ['dashboard','production','quality','cutting','inventory','reports','search','notifications'],
-    production: ['dashboard','production','cutting','reports','search','notifications'],
-    inventory: ['dashboard','inventory','reports','search','notifications'],
-    sales: ['dashboard','sales','companies','reports','search','notifications']
+    admin: ['dashboard','dash','materials','preparation','production','quality','cutting','inventory','trace','customers','sales','loading','companies','purchases','finance','reports','search','notifications','users','settings'],
+    dash_officer: ['dashboard','dash','preparation','reports','search','notifications'],
+    materials_officer: ['dashboard','materials','preparation','purchases','reports','search','notifications'],
+    preparation_officer: ['dashboard','preparation','dash','materials','production','reports','search','notifications'],
+    production_officer: ['dashboard','production','preparation','cutting','trace','reports','search','notifications'],
+    quality_manager: ['dashboard','production','quality','cutting','inventory','trace','reports','search','notifications'],
+    cutting_officer: ['dashboard','cutting','production','quality','inventory','trace','reports','search','notifications'],
+    storekeeper: ['dashboard','inventory','trace','reports','search','notifications'],
+    accountant: ['dashboard','inventory','finance','purchases','customers','reports','search','notifications','trace'],
+    sales_officer: ['dashboard','customers','sales','loading','companies','trace','reports','search','notifications'],
+    loading_officer: ['dashboard','loading','sales','trace','reports','search','notifications'],
+    viewer: ['dashboard','reports','search','notifications','trace']
   },
 
   /* قائمة المشاكل الافتراضية */
